@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>조치원 카페 추천 및 예산 계산기 (거리순 정렬)</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Google Fonts - Pretendard -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.min.css">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+        }
+        .hero-header {
+            background: linear-gradient(135deg, #8B5A2B 0%, #D2B48C 100%);
+            color: white;
+            padding: 2.5rem 1rem;
+            border-radius: 0 0 1.5rem 1.5rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .cafe-card {
+            border: none;
+            border-radius: 1rem;
+            transition: transform 0.2s, box-shadow 0.2s;
+            background: white;
+        }
+        .cafe-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+        }
+        .menu-item {
+            border: 1px solid #dee2e6;
+            border-radius: 0.5rem;
+            padding: 0.75rem 1rem;
+            margin-bottom: 0.5rem;
+            transition: all 0.2s;
+            background-color: #fff;
+        }
+        .menu-item.active-menu {
+            border-color: #8B5A2B;
+            background-color: #fdf8f5;
+        }
+        .menu-item.disabled-menu {
+            opacity: 0.4;
+            background-color: #f1f1f1;
+            border-color: #e0e0e0;
+        }
+        .summary-card {
+            background: #2c2c2c;
+            color: white;
+            border-radius: 1rem;
+            position: sticky;
+            top: 2rem;
+        }
+        .distance-badge {
+            background-color: #e9ecef;
+            color: #495057;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <div class="hero-header text-center mb-4">
+        <div class="container">
+            <h1 class="fw-bold mb-2"><i class="fa-solid fa-mug-hot me-2"></i>조치원 카페 추천 & 예산 계산기</h1>
+            <p class="lead mb-0">현재 위치에서 가까운 카페 순으로 정렬되며, 예산에 맞는 메뉴를 추천해드립니다!</p>
+        </div>
+    </div>
+
+    <div class="container mb-5">
+        <!-- Control Panel: Starting Point & Budget -->
+        <div class="row justify-content-center mb-4">
+            <div class="col-lg-10">
+                <div class="card shadow-sm border-0 rounded-4 p-4 bg-white">
+                    <div class="row g-3">
+                        <!-- Step 1: Starting Point -->
+                        <div class="col-md-6">
+                            <label for="startLocation" class="form-label fw-bold text-dark">
+                                <i class="fa-solid fa-location-crosshairs text-danger me-1"></i>1단계: 나의 현재 위치 (출발지)
+                            </label>
+                            <select id="startLocation" class="form-select form-select-lg">
+                                <option value="station">🚂 조치원역</option>
+                                <option value="hongik">🏛️ 홍익대학교 세종캠퍼스</option>
+                                <option value="korea">🏫 고려대학교 세종캠퍼스</option>
+                                <option value="market">🛒 조치원 전통시장</option>
+                            </select>
+                        </div>
+
+                        <!-- Step 2: Budget Input -->
+                        <div class="col-md-6">
+                            <label for="budgetInput" class="form-label fw-bold text-dark">
+                                <i class="fa-solid fa-wallet text-warning me-1"></i>2단계: 예산 입력 (원)
+                            </label>
+                            <div class="input-group input-group-lg">
+                                <input type="number" id="budgetInput" class="form-control" placeholder="예: 10000" min="0" step="1000">
+                                <button class="btn btn-dark px-4 fw-bold" type="button" id="applyBtn">적용</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Step 3: Cafe & Menu List (Sorted by Distance) -->
+            <div class="col-lg-8 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="fw-bold m-0"><i class="fa-solid fa-store text-secondary me-2"></i>3단계: 가까운 카페 추천 순위</h4>
+                    <span class="badge bg-secondary fs-6 px-3 py-2" id="sortingBadge">📍 거리순 정렬됨</span>
+                </div>
+                <div id="cafeContainer" class="row g-4">
+                    <!-- Cafe cards will be dynamically rendered here -->
+                </div>
+            </div>
+
+            <!-- Step 4: Summary & Calculation -->
+            <div class="col-lg-4">
+                <div class="summary-card p-4 shadow">
+                    <h4 class="fw-bold mb-3 border-bottom pb-2"><i class="fa-solid fa-receipt me-2"></i>4단계: 선택 내역 및 계산</h4>
+                    
+                    <div class="mb-3">
+                        <span class="text-muted small">설정된 예산</span>
+                        <h3 class="fw-bold text-warning" id="displayBudget">0 원</h3>
+                    </div>
+
+                    <div class="mb-3">
+                        <span class="text-muted small">선택한 메뉴</span>
+                        <ul id="selectedMenuList" class="list-unstyled my-2 small" style="min-height: 60px; max-height: 150px; overflow-y: auto;">
+                            <li class="text-muted fst-italic">선택된 메뉴가 없습니다.</li>
+                        </ul>
+                    </div>
+
+                    <hr class="border-secondary">
+
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>총 주문 금액:</span>
+                        <span class="fw-bold fs-5 text-danger" id="totalPrice">0 원</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-4">
+                        <span>남은 잔돈:</span>
+                        <span class="fw-bold fs-5 text-success" id="changePrice">0 원</span>
+                    </div>
+
+                    <button class="btn btn-outline-light w-100 fw-bold py-2" id="resetBtn">
+                        <i class="fa-solid fa-rotate-right me-1"></i> 초기화하기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Start Locations coordinates (Lat, Lng)
+        const startPoints = {
+            station: { name: "조치원역", lat: 36.5982, lng: 127.2995 },
+            hongik: { name: "홍익대학교 세종캠퍼스", lat: 36.6025, lng: 127.2882 },
+            korea: { name: "고려대학교 세종캠퍼스", lat: 36.6111, lng: 127.2865 },
+            market: { name: "조치원 전통시장", lat: 36.5960, lng: 127.2970 }
+        };
+
+        // Cafe Data with coordinates in Jochiwon
+        const cafeData = [
+            {
+                id: 1,
+                name: "조치원 1927 아트센터 카페",
+                location: "조치원읍 정안로",
+                lat: 36.5990,
+                lng: 127.3015,
+                image: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=600&q=80",
+                menus: [
+                    { id: 'm1_1', name: "아메리카노", price: 4500 },
+                    { id: 'm1_2', name: "카페라떼", price: 5000 },
+                    { id: 'm1_3', name: "1927 시그니처 크림라떼", price: 6500 },
+                    { id: 'm1_4', name: "수제 초코 르뱅쿠키", price: 3800 }
+                ]
+            },
+            {
+                id: 2,
+                name: "홍대앞 감성 카페 '고시원'",
+                location: "조치원읍 세종로 (홍익대 인근)",
+                lat: 36.6010,
+                lng: 127.2890,
+                image: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=600&q=80",
+                menus: [
+                    { id: 'm2_1', name: "학생 아메리카노", price: 3000 },
+                    { id: 'm2_2', name: "바닐라 라떼", price: 4500 },
+                    { id: 'm2_3', name: "딸기 요거트 스무디", price: 5500 },
+                    { id: 'm2_4', name: "플레인 크로플", price: 4000 }
+                ]
+            },
+            {
+                id: 3,
+                name: "고대앞 가성비 로스터리",
+                location: "조치원읍 다봉로 (고려대 인근)",
+                lat: 36.6100,
+                lng: 127.2875,
+                image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=600&q=80",
+                menus: [
+                    { id: 'm3_1', name: "더립 아메리카노", price: 2500 },
+                    { id: 'm3_2', name: "콜드브루", price: 3500 },
+                    { id: 'm3_3', name: "그린티 라떼", price: 4000 },
+                    { id: 'm3_4', name: "치즈 케이크", price: 5000 }
+                ]
+            },
+            {
+                id: 4,
+                name: "조치원 전통시장 찻집",
+                location: "조치원읍 원리 (전통시장 내)",
+                lat: 36.5960,
+                lng: 127.2970,
+                image: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80",
+                menus: [
+                    { id: 'm4_1', name: "대추차", price: 5000 },
+                    { id: 'm4_2', name: "생강레몬차", price: 4500 },
+                    { id: 'm4_3', name: "가래떡구이와 조청", price: 3500 },
+                    { id: 'm4_4', name: "쌍화차", price: 6000 }
+                ]
+            }
+        ];
+
+        let currentBudget = 0;
+        let selectedStartKey = 'station';
+        let selectedMenus = new Map(); // menuId -> {name, price, cafeName}
+
+        // DOM Elements
+        const startLocationSelect = document.getElementById('startLocation');
+        const budgetInput = document.getElementById('budgetInput');
+        const applyBtn = document.getElementById('applyBtn');
+        const displayBudget = document.getElementById('displayBudget');
+        const cafeContainer = document.getElementById('cafeContainer');
+        const selectedMenuList = document.getElementById('selectedMenuList');
+        const totalPriceEl = document.getElementById('totalPrice');
+        const changePriceEl = document.getElementById('changePrice');
+        const resetBtn = document.getElementById('resetBtn');
+
+        // Haversine Formula for Distance Calculation (km)
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Radius of the earth in km
+            const dLat = deg2rad(lat2 - lat1);
+            const dLon = deg2rad(lon2 - lon1);
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            const d = R * c; // Distance in km
+            return d;
+        }
+
+        function deg2rad(deg) {
+            return deg * (Math.PI / 180);
+        }
+
+        // Initialize App
+        function init() {
+            renderCafes();
+            updateCalculation();
+        }
+
+        // Render Cafes and Menus sorted by distance
+        function renderCafes() {
+            const startPt = startPoints[selectedStartKey];
+
+            // Calculate distance for each cafe and sort ascending
+            const cafesWithDist = cafeData.map(cafe => {
+                const distKm = calculateDistance(startPt.lat, startPt.lng, cafe.lat, cafe.lng);
+                // Walking time estimate: approx 4km/h -> 15 min per km
+                const walkMinutes = Math.round(distKm * 15);
+                return { ...cafe, distKm, walkMinutes };
+            });
+
+            cafesWithDist.sort((a, b) => a.distKm - b.distKm);
+
+            cafeContainer.innerHTML = '';
+            cafesWithDist.forEach((cafe, index) => {
+                let menusHtml = '';
+                cafe.menus.forEach(menu => {
+                    const isAffordable = currentBudget === 0 || menu.price <= currentBudget;
+                    const isSelected = selectedMenus.has(menu.id);
+                    
+                    let itemClass = 'menu-item d-flex justify-content-between align-items-center';
+                    if (currentBudget > 0) {
+                        if (!isAffordable) {
+                            itemClass += ' disabled-menu';
+                        } else {
+                            itemClass += ' active-menu';
+                        }
+                    }
+                    if (isSelected) {
+                        itemClass += ' border-danger bg-light';
+                    }
+
+                    menusHtml += `
+                        <div class="${itemClass}">
+                            <div>
+                                <span class="fw-semibold">${menu.name}</span>
+                                <div class="text-muted small">${menu.price.toLocaleString()}원</div>
+                            </div>
+                            <div>
+                                <button class="btn btn-sm ${isSelected ? 'btn-danger' : 'btn-outline-dark'} select-menu-btn" 
+                                    data-id="${menu.id}" 
+                                    data-name="${menu.name}" 
+                                    data-price="${menu.price}" 
+                                    data-cafe="${cafe.name}"
+                                    ${(currentBudget > 0 && !isAffordable && !isSelected) ? 'disabled' : ''}>
+                                    ${isSelected ? '선택 취소' : '선택'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                const rankBadge = index === 0 ? '<span class="badge bg-danger ms-2">추천 1위 🏆</span>' : `<span class="badge bg-secondary ms-2">${index + 1}위</span>`;
+                const distText = cafe.distKm < 1 ? `${Math.round(cafe.distKm * 1000)}m` : `${cafe.distKm.toFixed(1)}km`;
+
+                const cafeCardHtml = `
+                    <div class="col-md-6">
+                        <div class="card cafe-card h-100 shadow-sm">
+                            <div class="position-relative">
+                                <img src="${cafe.image}" class="card-img-top" alt="${cafe.name}" style="height: 160px; object-fit: cover;">
+                                <span class="position-absolute top-0 end-0 m-2 badge distance-badge shadow-sm">
+                                    <i class="fa-solid fa-person-walking text-primary me-1"></i>${distText} (도보 ~${cafe.walkMinutes}분)
+                                </span>
+                            </div>
+                            <div class="card-body">
+                                <h5 class="card-title fw-bold text-dark d-flex align-items-center mb-1">
+                                    ${cafe.name} ${rankBadge}
+                                </h5>
+                                <p class="card-text text-muted small mb-3"><i class="fa-solid fa-location-dot me-1"></i>${cafe.location}</p>
+                                <div class="menu-list">
+                                    ${menusHtml}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                cafeContainer.insertAdjacentHTML('beforeend', cafeCardHtml);
+            });
+
+            // Attach event listeners to select buttons
+            document.querySelectorAll('.select-menu-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const id = e.target.dataset.id;
+                    const name = e.target.dataset.name;
+                    const price = parseInt(e.target.dataset.price);
+                    const cafeName = e.target.dataset.cafe;
+
+                    if (selectedMenus.has(id)) {
+                        selectedMenus.delete(id);
+                    } else {
+                        let currentTotal = 0;
+                        selectedMenus.forEach(item => currentTotal += item.price);
+                        if (currentBudget > 0 && (currentTotal + price > currentBudget)) {
+                            alert('예산을 초과하여 메뉴를 선택할 수 없습니다!');
+                            return;
+                        }
+                        selectedMenus.set(id, { name, price, cafeName });
+                    }
+                    renderCafes();
+                    updateCalculation();
+                });
+            });
+        }
+
+        // Apply Button (Start location & Budget)
+        applyBtn.addEventListener('click', () => {
+            selectedStartKey = startLocationSelect.value;
+            const val = parseInt(budgetInput.value);
+            
+            if (!isNaN(val) && val >= 0) {
+                currentBudget = val;
+                displayBudget.textContent = currentBudget.toLocaleString() + ' 원';
+
+                // Check if any selected menus exceed new budget
+                let currentTotal = 0;
+                selectedMenus.forEach((item, id) => {
+                    currentTotal += item.price;
+                    if (currentTotal > currentBudget) {
+                        selectedMenus.delete(id);
+                    }
+                });
+            } else if (budgetInput.value.trim() !== '') {
+                alert('올바른 예산 금액을 입력해주세요.');
+                return;
+            }
+
+            renderCafes();
+            updateCalculation();
+        });
+
+        startLocationSelect.addEventListener('change', () => {
+            applyBtn.click();
+        });
+
+        budgetInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                applyBtn.click();
+            }
+        });
+
+        // Update Total and Change calculation
+        function updateCalculation() {
+            let total = 0;
+            selectedMenuList.innerHTML = '';
+
+            if (selectedMenus.size === 0) {
+                selectedMenuList.innerHTML = '<li class="text-muted fst-italic">선택된 메뉴가 없습니다.</li>';
+            } else {
+                selectedMenus.forEach((item, id) => {
+                    const li = document.createElement('li');
+                    li.className = 'mb-1 d-flex justify-content-between align-items-center text-white-50';
+                    li.innerHTML = `<span><strong class="text-white">${item.name}</strong> (${item.cafeName})</span> <span class="text-warning">${item.price.toLocaleString()}원</span>`;
+                    selectedMenuList.appendChild(li);
+                });
+            }
+
+            selectedMenus.forEach(item => {
+                total += item.price;
+            });
+
+            totalPriceEl.textContent = total.toLocaleString() + ' 원';
+
+            const change = currentBudget - total;
+            changePriceEl.textContent = change >= 0 ? change.toLocaleString() + ' 원' : '예산 초과!';
+            changePriceEl.className = change >= 0 ? 'fw-bold fs-5 text-success' : 'fw-bold fs-5 text-danger';
+        }
+
+        // Reset Button
+        resetBtn.addEventListener('click', () => {
+            currentBudget = 0;
+            budgetInput.value = '';
+            displayBudget.textContent = '0 원';
+            selectedStartKey = 'station';
+            startLocationSelect.value = 'station';
+            selectedMenus.clear();
+            renderCafes();
+            updateCalculation();
+        });
+
+        // Initial Load
+        init();
+    </script>
+</body>
+</html>
